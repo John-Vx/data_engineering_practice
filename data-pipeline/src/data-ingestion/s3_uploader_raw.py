@@ -134,7 +134,7 @@ def upload(s3, bucket_name: str, files: list[Path]) -> bool:
     else:
         print(f"\n Partial success: {upload_count / len(files)} files uploaded")
         return False
-    
+
 def verify_upload() -> bool:
     print("\nVerifying upload...")
 
@@ -142,8 +142,8 @@ def verify_upload() -> bool:
 
     try:
         s3 = boto3.client(
-        's3',
-        region_name=region
+            's3',
+            region_name=region
         )
 
         response = get_response(s3, bucket_name)
@@ -157,7 +157,7 @@ def verify_upload() -> bool:
         
         total_size_mb = get_total_size_mb(files)
 
-        print(f"Total data size: {total_size_mb: .2f} MB")
+        print(f"Total data size: {total_size_mb:.2f} MB")
         print("Upload verification complete !") 
         return True
     except Exception as e:
@@ -174,9 +174,9 @@ def get_total_size_mb(files):
     total_size_mb = 0
 
     for file in files:
-        size_mb = file['Size']/(1024**2)
+        size_mb = file['Size'] / (1024 ** 2)
         total_size_mb += size_mb
-        print(f"{file["Key"]} ({size_mb: .2f} MB)")
+        print(f"{file["Key"]} ({size_mb:.2f} MB)")
 
     return total_size_mb
 
