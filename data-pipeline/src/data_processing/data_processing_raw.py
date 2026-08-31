@@ -242,3 +242,71 @@ def create_business_metrics(
         print(f"Created orders metrics: {len(monthly_sales)} monthly")
 
     return metrics
+
+def upload_processed_data(
+        s3,
+        bucket_name: str,
+        processed: dict[str,pd.DataFrame], 
+        metrics: dict[str,pd.DataFrame]
+    ) -> bool:
+
+    upload_count = 0
+    total_file = len(processed) + len(metrics)
+
+    # Upload processed datasets
+    for dataset_name, df in processed.items():
+        try:
+
+            # Save a temporary csv file
+            local_path = os.path.join(
+                tempfile.gettempdir(),
+                f"{dataset_name}.csv"
+            )
+            df.to_csv(local_path, index=False)
+
+            # Upload to s3
+            s3_key = f"processed/{dataset_name}.csv"
+
+            s3.upload_file(
+                local_path,
+                bucket_name,
+                s3_key
+            )
+
+            print(f"Uploaded {dataset_name}: {len(df)} records")
+            upload_count += 1
+
+            # Clean up temp path
+            os.remove(local_path)
+        except Exception as ex:
+            print(f"Failed to upload {dataset_name}: {ex}")
+
+    # Upload business metrics
+        for metric_name, df in metrics.items():
+            try:
+    
+                # Save a temporary csv file
+                local_path = os.path.join(
+                    tempfile.gettempdir(),
+                    f"{metric_name}.csv"
+                )
+                df.to_csv(local_path, index=False)
+    
+                # Upload to s3
+                s3_key = f"processed/metrics/{metric_name}.csv"
+    
+                s3.upload_file(
+                    local_path,
+                    bucket_name,
+                    s3_key
+                )
+    
+                print(f"Uploaded {metric_name}: {len(df)} records")
+                upload_count += 1
+
+                # Clean up temp path
+                os.remove(local_path)
+            except Exception as ex:
+                print(f"Failed to upload {metric_name}: {ex}")
+
+    return upload_count == total_file
