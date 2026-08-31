@@ -158,3 +158,87 @@ def format_email(email: str) -> str:
         return local
 
     return f"{local}{separator}{domain.lower()}"
+
+def create_business_metrics(
+        processed_datasets: dict[str, pd.DataFrame]
+    ) -> dict[str,pd.DataFrame]:
+    metrics = {}
+
+    if "customers_clean" in processed_datasets \
+        and "orders_clean" in processed_datasets:
+
+        customers = processed_datasets["customers_clean"]
+        orders = processed_datasets["orders_clean"]
+
+        customers_metrics = orders.groupby("customer_id").agg({
+            "total_amount": ["sum", "count", "mean"],
+            "order_date": ["min", "max"]
+        }).round(2)
+
+        customers_metrics.columns = [
+            "total_spent",
+            "order_count", 
+            "average_order_value",
+            "first_order",
+            "last_order"
+        ]
+
+        customers_metrics = customers_metrics.reset_index()
+
+        customers_metrics = customers_metrics.merge(
+            customers[["customer_id", "age_group"]]
+        )
+
+        metrics["customer_metrics"] = customers_metrics
+
+        print(f"Created customer metrics: {len(customers_metrics)} customers")
+
+    if "products_clean" in processed_datasets \
+        and "order_items_clean" in processed_datasets:
+
+        products = processed_datasets["products_clean"]
+        order_items = processed_datasets["order_items_clear"]
+
+        products_metrics = order_items.groupby("product_id").agg({
+            "quantity":"sum",
+            "total_price":"sum",
+            "order_id":"count"
+        }).round(2)
+
+        products_metrics.columns = [
+            "total_quantity_sold",
+            "total_revenue",
+            "number_of_orders"
+        ]
+
+        products_metrics = products_metrics.reset_index()
+
+        products_metrics = products_metrics.merge(
+            products[["product_id","product_name","category","price"]],
+            on="product_id"
+        )
+
+        metrics["product_metrics"] = products_metrics
+
+        print(f"Created products metrics: {len(products_metrics)} products")
+
+    if "orders_clean" in processed_datasets:
+        orders = processed_datasets["orders_clean"]
+
+        monthly_sales = orders.groupby(["order_year","order_month"]).agg({
+            "total_amount":"sum",
+            "order_id":"count"
+        }).round(2)
+
+        monthly_sales.columns = [
+            "total_revenue",
+            "order_count"
+        ]
+
+        monthly_sales = monthly_sales.reset_index()
+
+        metrics["monthly_sales"] = monthly_sales
+
+        print(f"Created orders metrics: {len(monthly_sales)} monthly")
+
+    return metrics
