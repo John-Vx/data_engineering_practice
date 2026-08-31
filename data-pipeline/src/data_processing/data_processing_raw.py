@@ -1,13 +1,10 @@
 import os
 import datetime
 import tempfile
-from pathlib import Path
 
-import boto3
 import pandas as pd
-from dotenv import load_dotenv
 
-def dowload_data_from_bucket(s3, bucket_name: str) -> dict:
+def dowload_data_from_s3(s3, bucket_name: str) -> dict:
 
     datasets = {}
 
@@ -42,12 +39,14 @@ def dowload_data_from_bucket(s3, bucket_name: str) -> dict:
 
     return datasets
 
-def transform_data(datasets: dict[str, pd.DataFrame]):
+def transform_data(
+        datasets: dict[str, pd.DataFrame]
+    ) -> dict[str, pd.DataFrame]:
 
     processes = {}
 
     if "customers" in datasets:
-        customers = datasets["customers"]
+        customers = datasets["customers"].copy()
 
         customers["email"] = customers["email"].apply(format_email)
 
@@ -73,7 +72,84 @@ def transform_data(datasets: dict[str, pd.DataFrame]):
 
         print(f"Processed customers: {len(customers)} records")
 
+    if "products" in datasets:
+        products = datasets["products"].copy()
 
+        products["name"] = products["name"].str.strip()
+
+        products["price"] = pd.to_numeric(
+            products["price"],
+            errors='coerce'
+        )
+
+        products["price_category"] = pd.cut(
+            products["price"],
+            bins=[0, 50, 150, 500, float("inf")],
+            labels=["Budget", "Mid-range", "Premium", "Luxury"]
+        )
+
+        processes["products_clean"] = products
+
+        print(f"Processed products: {len(products)} records")
+
+    if "orders" in datasets:
+        orders = datasets["orders"].copy()
+
+        orders["order_date"] = pd.to_datetime(orders["order_date"])
+
+        orders["total_amount"] = pd.to_numeric(
+            orders["total_amount"],
+            errors='coerce'
+        )
+
+        orders["order_month"] = orders["order_date"].dt.month
+        orders["order_year"] = orders["order_year"].dt.year
+
+        processes["orders_clean"] = orders
+
+        print(f"Processed orders: {len(orders)} records")
+
+    if "order_items" in datasets:
+        order_items = datasets["order_items"].copy()
+
+        order_items["quantity"] = pd.to_numeric(
+            order_items["quantity"],
+            errors='coerce'
+        )
+        order_items["unit_price"] = pd.to_numeric(
+            order_items["unit_price"],
+            errors='coerce'
+        )
+
+        order_items["total_price"] = (
+            order_items["quantity"] * order_items["unit_price"]
+        )
+
+        processes["order_items_clean"] = order_items
+
+        print(f"Processed order_items: {len(order_items)} records")
+
+    if "reviews" in datasets:
+        reviews = datasets["reviews"].copy()
+
+        reviews["review_date"] = pd.to_datetime(reviews["review_date"])
+
+        reviews["rating"] = pd.to_numeric(
+            reviews["rating"],
+            errors='coerce'
+        )
+
+        reviews["rating_category"] = reviews["rating"].apply(
+            lambda x : "Excellent" if x >= 4.5 else
+                "Good" if x >= 3.5 else
+                "Average" if x >= 2.5 else "Poor"
+        )
+
+        processes["reviews_clean"] = reviews
+
+        print(f"Processed reviews: {len(reviews)} records")
+
+    return processes
         
 def format_email(email: str) -> str:
     local, separator, domain = email.strip().partition("@")
