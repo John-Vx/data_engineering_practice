@@ -3,6 +3,59 @@ import datetime
 import tempfile
 
 import pandas as pd
+import boto3
+from dotenv import load_dotenv
+
+def processed_ecommerce_data():
+    """Download, process and upload e-commerce data"""
+
+    print("Start data processing... ")
+
+    load_dotenv()
+    bucket_name = os.getenv("AWS_BUCKET_NAME")
+    region = os.getenv("AWS_DEFAULT_REGION")
+
+    if not bucket_name: 
+        print(f"ERROR: AWS_BUCKET_NAME not found in .env file")
+        return False
+
+    print(f"Processed data from bucket: {bucket_name}")
+
+    try:
+        # Create s3 client
+        s3 = boto3.client("s3",region_name=region)
+
+        # Dowload from s3
+        print("Downloading data from S3...")
+        datasets = dowload_data_from_s3(s3,bucket_name)
+
+        # Clean and transform data
+        print("Clean and transforming data...")
+        processed_data = transform_data(datasets)
+
+        # Create business metrics
+        print("Creating business metrics...")
+        business_metrics = create_business_metrics(processed_data)
+
+        # Upload processed data back to S3
+        print("Uploading processed data back to S3")
+        success = upload_processed_data(
+            s3,
+            bucket_name,
+            processed_data,
+            business_metrics
+        )
+
+        if success:
+            print("\nSUCCESS: Data processing pipeline completed")
+            return True
+        else:
+            print("\nERROR: Failed to upload processed data")
+            return False
+
+    except Exception as ex:
+        print(f"\nERROR: Error occur on data processing: {ex}")
+        return False
 
 def dowload_data_from_s3(s3, bucket_name: str) -> dict:
 
@@ -310,3 +363,12 @@ def upload_processed_data(
                 print(f"Failed to upload {metric_name}: {ex}")
 
     return upload_count == total_file
+
+
+if __name__ == "__main__":
+    success = processed_ecommerce_data()
+
+    if success:
+        print("\nOrchestration with Perfect")
+    else: 
+        print("Fix errors and try again")
