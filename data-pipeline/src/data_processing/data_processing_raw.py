@@ -1,6 +1,6 @@
 import os
-import datetime
 import tempfile
+from datetime import datetime
 
 import pandas as pd
 import boto3
@@ -74,10 +74,10 @@ def dowload_data_from_s3(s3, bucket_name: str) -> dict:
         try:
             print(f"Downloading {file}...")
 
-            s3_key = f"raw-data/{file}"
+            s3_key = f"raw_data/{file}"
             local_path = os.path.join(tempfile.gettempdir(),file)
 
-            s3.dowload_file(bucket_name, s3_key, local_path)
+            s3.download_file(bucket_name, s3_key, local_path)
 
             df = pd.read_csv(local_path)
             dataset_name = file.replace(".csv","")
@@ -112,7 +112,7 @@ def transform_data(
         )
 
         customers["age"] = (
-            datetime.now() - customers["date_of_birth"].dt.days // 365
+            (datetime.now() - customers["date_of_birth"]).dt.days // 365
         )
 
         customers["age_groups"] = pd.cut(
@@ -121,14 +121,14 @@ def transform_data(
             labels=["18-25", "26-35", "36-50", "51-65", "65+"]
         )
 
-        processes["customer_clean"] = customers
+        processes["customers_clean"] = customers
 
         print(f"Processed customers: {len(customers)} records")
 
     if "products" in datasets:
         products = datasets["products"].copy()
 
-        products["name"] = products["name"].str.strip()
+        products["product_name"] = products["product_name"].str.strip()
 
         products["price"] = pd.to_numeric(
             products["price"],
@@ -156,7 +156,7 @@ def transform_data(
         )
 
         orders["order_month"] = orders["order_date"].dt.month
-        orders["order_year"] = orders["order_year"].dt.year
+        orders["order_year"] = orders["order_date"].dt.year
 
         processes["orders_clean"] = orders
 
@@ -205,6 +205,10 @@ def transform_data(
     return processes
         
 def format_email(email: str) -> str:
+
+    if not isinstance(email,str):
+        return email
+    
     local, separator, domain = email.strip().partition("@")
 
     if not separator:
@@ -231,7 +235,7 @@ def create_business_metrics(
         customers_metrics.columns = [
             "total_spent",
             "order_count", 
-            "average_order_value",
+            "avg_order_value",
             "first_order",
             "last_order"
         ]
@@ -239,7 +243,7 @@ def create_business_metrics(
         customers_metrics = customers_metrics.reset_index()
 
         customers_metrics = customers_metrics.merge(
-            customers[["customer_id", "age_group"]]
+            customers[["customer_id", "age_groups"]]
         )
 
         metrics["customer_metrics"] = customers_metrics
@@ -250,7 +254,7 @@ def create_business_metrics(
         and "order_items_clean" in processed_datasets:
 
         products = processed_datasets["products_clean"]
-        order_items = processed_datasets["order_items_clear"]
+        order_items = processed_datasets["order_items_clean"]
 
         products_metrics = order_items.groupby("product_id").agg({
             "quantity":"sum",
@@ -305,6 +309,7 @@ def upload_processed_data(
 
     upload_count = 0
     total_file = len(processed) + len(metrics)
+    print(total_file)
 
     # Upload processed datasets
     for dataset_name, df in processed.items():
@@ -335,33 +340,35 @@ def upload_processed_data(
             print(f"Failed to upload {dataset_name}: {ex}")
 
     # Upload business metrics
-        for metric_name, df in metrics.items():
-            try:
-    
-                # Save a temporary csv file
-                local_path = os.path.join(
-                    tempfile.gettempdir(),
-                    f"{metric_name}.csv"
-                )
-                df.to_csv(local_path, index=False)
-    
-                # Upload to s3
-                s3_key = f"processed/metrics/{metric_name}.csv"
-    
-                s3.upload_file(
-                    local_path,
-                    bucket_name,
-                    s3_key
-                )
-    
-                print(f"Uploaded {metric_name}: {len(df)} records")
-                upload_count += 1
+    for metric_name, df in metrics.items():
+        try:
 
-                # Clean up temp path
-                os.remove(local_path)
-            except Exception as ex:
-                print(f"Failed to upload {metric_name}: {ex}")
+            # Save a temporary csv file
+            local_path = os.path.join(
+                tempfile.gettempdir(),
+                f"{metric_name}.csv"
+            )
+            df.to_csv(local_path, index=False)
 
+            # Upload to s3
+            s3_key = f"processed/metrics/{metric_name}.csv"
+
+            s3.upload_file(
+                local_path,
+                bucket_name,
+                s3_key
+            )
+
+            print(f"Uploaded {metric_name}: {len(df)} records")
+            upload_count += 1
+
+            # Clean up temp path
+            os.remove(local_path)
+        except Exception as ex:
+            print(f"Failed to upload {metric_name}: {ex}")
+
+    print(upload_count)
+    print(total_file)
     return upload_count == total_file
 
 
