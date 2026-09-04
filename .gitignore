@@ -53,10 +53,6 @@ tree.md
 test.py
 exercise
 
-# =========================
-# Dockerfile
-# =========================
-docker_compose.yml
 
 # =========================
 # Raw data
